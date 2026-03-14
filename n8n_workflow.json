@@ -1,0 +1,147 @@
+{
+  "name": "AI Meeting Assistant — Google Meet & Zoom",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "minutes", "minutesInterval": 5 }]
+        }
+      },
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [200, 300],
+      "notes": "Polls every 5 minutes for new meeting recordings"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json[\"source\"] }}",
+              "operation": "contains",
+              "value2": "zoom"
+            }
+          ]
+        }
+      },
+      "name": "Is Zoom Recording?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.zoom.us/v2/users/me/recordings",
+        "authentication": "oAuth2",
+        "options": {}
+      },
+      "name": "Fetch Zoom Recording",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [700, 200],
+      "notes": "Fetches latest Zoom cloud recordings via Zoom API"
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "oAuth2",
+        "options": {
+          "queryParameters": {
+            "q": "mimeType contains 'video' and name contains 'Meet'"
+          }
+        }
+      },
+      "name": "Fetch Google Meet Recording",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [700, 400],
+      "notes": "Fetches latest Google Meet recordings from Google Drive"
+    },
+    {
+      "parameters": {
+        "url": "=http://localhost:5000/transcribe",
+        "method": "POST",
+        "bodyParametersUi": {
+          "parameter": [
+            {
+              "name": "audio_url",
+              "value": "={{ $json[\"download_url\"] }}"
+            },
+            {
+              "name": "meeting_name",
+              "value": "={{ $json[\"topic\"] }}"
+            }
+          ]
+        }
+      },
+      "name": "Transcribe with Whisper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [950, 300],
+      "notes": "Calls local Python Whisper API to transcribe the audio file"
+    },
+    {
+      "parameters": {
+        "url": "https://api.openai.com/v1/chat/completions",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "bodyParametersUi": {
+          "parameter": [
+            {
+              "name": "model",
+              "value": "gpt-3.5-turbo"
+            },
+            {
+              "name": "messages",
+              "value": "=[{\"role\":\"system\",\"content\":\"You are an expert meeting assistant. Extract: SUMMARY, KEY DECISIONS, ACTION ITEMS, FOLLOW-UP QUESTIONS from the transcript.\"},{\"role\":\"user\",\"content\":\"{{ $json['transcript'] }}\"}]"
+            }
+          ]
+        }
+      },
+      "name": "Summarize with GPT",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1200, 300],
+      "notes": "Sends transcript to OpenAI GPT for summarization and action item extraction"
+    },
+    {
+      "parameters": {
+        "fileName": "=meeting_notes/{{ $now.format('YYYY-MM-DD') }}_{{ $json[\"meeting_name\"] }}.txt",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "name": "Save Notes Locally",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [1450, 300],
+      "notes": "Saves structured meeting notes as a .txt file in the meeting_notes/ directory"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [[{ "node": "Is Zoom Recording?", "type": "main", "index": 0 }]]
+    },
+    "Is Zoom Recording?": {
+      "main": [
+        [{ "node": "Fetch Zoom Recording", "type": "main", "index": 0 }],
+        [{ "node": "Fetch Google Meet Recording", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Zoom Recording": {
+      "main": [[{ "node": "Transcribe with Whisper", "type": "main", "index": 0 }]]
+    },
+    "Fetch Google Meet Recording": {
+      "main": [[{ "node": "Transcribe with Whisper", "type": "main", "index": 0 }]]
+    },
+    "Transcribe with Whisper": {
+      "main": [[{ "node": "Summarize with GPT", "type": "main", "index": 0 }]]
+    },
+    "Summarize with GPT": {
+      "main": [[{ "node": "Save Notes Locally", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
