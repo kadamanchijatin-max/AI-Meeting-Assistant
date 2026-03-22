@@ -16,15 +16,15 @@ An AI-powered meeting assistant that automatically processes Google Meet and Zoo
 - n8n (workflow automation)
 
  Project Structure
-```
-ai-meeting-assistant/
+
+ai-meeting-assistant
 │
 ├── assistant.py           # Core Python pipeline (transcribe → summarize → save)
 ├── n8n_workflow.json      # n8n automation workflow (import into n8n)
 ├── requirements.txt       # Python dependencies
 ├── meeting_notes/         # Output folder for saved notes (auto-created)
 └── README.md
-```
+
 
  How It Works
 
